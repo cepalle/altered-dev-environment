@@ -132,6 +132,10 @@ pushes its releases to the CardsData repo and publishes to an object storage buc
 - **Admin**: `X-Api-Key: dev-admin-key`, plus `X-Actor: <name>` on writes.
 - **Checkout**: `"RepoPaths": { "CardApi": "C:/…/CardApi" }` in `appsettings.Local.json` when it is not in
   `ReposDirectory` (works for any repo).
+- **Mock fallback**: contributors without access to the private `CardApi` repository can set
+  `"Services": { "cardapi": { "Enabled": false }, "cardapi-mock": { "Enabled": true } }` in
+  `appsettings.Local.json` to run a lightweight local PHP mock under the same `altered-cardapi:8080`
+  alias for testing the website's *Referential · Ban lists / Formats* admin pages.
 
 ### bga (altered-bga-api)
 
