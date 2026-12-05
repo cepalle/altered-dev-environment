@@ -97,6 +97,7 @@ define('COLLECTION_USE_API', true);
 // CardApi (local card referential): Admin > Referential · Ban lists / Formats / Cards / Lore / Releases.
 // Assumes the "cardapi" service is enabled (container port 8080, dev admin key set by apphost.cs).
 define('CARDAPI_URL',       'http://altered-cardapi:8080');
+define('CARDAPI_PUBLIC_URL', 'https://cardapi.altered.re');
 define('CARDAPI_ADMIN_KEY', 'dev-admin-key');
 
 // ─── Deployment ───────────────────────────────────────────────────────────────
