@@ -75,6 +75,7 @@ IResource? uniquesApiResource = null;
 // Deckfmt, search index) and serves at /storage/public/. Null when the cardapi service is off.
 string? cardApiPublicDir = null;
 IResource? cardApiResource = null;
+IResource? gameApiResource = null;
 
 // Services bga-api talks to, captured for its graph edges (null when off).
 IResource? deckApiResource = null;
@@ -381,6 +382,23 @@ else if (Enabled("cardapi-mock"))
     cardApiResource = cardApiMock.Resource;
 }
 
+if (Enabled("gameapi-mock"))
+{
+    // Lightweight PHP mock of GameApi for local testing of /pages/tournaments, admin tournament
+    // adjustments, and DeckApi's /api/tournament-decks sync.
+    var gameApiMock = builder.AddContainer("altered-gameapi", "php", "8.4-cli")
+        .WithBindMount(Path.Combine(appHostDir, "gameapi-mock"), "/app", isReadOnly: true)
+        .WithArgs("php", "-S", "0.0.0.0:8080", "/app/server.php")
+        .WithEnvironment("GAMEAPI_ADJUSTMENT_KEY", "dev-adjustment-key")
+        .WithEnvironment("GAMEAPI_DECKAPI_KEY", "dev-deckapi-key")
+        .WithEnvironment("GAMEAPI_MOCK_STATE", "/tmp/gameapi-mock-state.json")
+        .WithHttpEndpoint(port: 8009, targetPort: 8080, name: "http")
+        .WithHttpHealthCheck("/healthz")
+        .WithUrl("http://gameapi.altered.local.gd:8009/healthz", "health (mock)");
+
+    gameApiResource = gameApiMock.Resource;
+}
+
 // ===========================================================================
 // deckapi — DeckApi (local). C# (.NET 10) replacement of the PHP decks-api, the decks
 // API altered-draft uses in prod. Own Postgres. Built from the repo's build/Dockerfile
@@ -428,7 +446,8 @@ if (Enabled("deckapi"))
         .WithEnvironment("Legacy__BaseUrl", Enabled("decks") ? "http://altered-decks-api" : "")
         // The PHP dev server can take a few seconds on a cold Symfony cache (prod default: 2 s).
         .WithEnvironment("Legacy__TimeoutMs", "5000")
-        .WithEnvironment("GameApi__BaseUrl", "")
+        .WithEnvironment("GameApi__BaseUrl", Enabled("gameapi-mock") ? "http://altered-gameapi:8080" : "")
+        .WithEnvironment("GameApi__ApiKey", Enabled("gameapi-mock") ? "dev-deckapi-key" : "")
         .WithEnvironment("ApiKeys__Maintenance", "dev-maintenance-key")
         .WithEnvironment("ApiKeys__Bga", "dev-bga-key")
         // Format rules and the formats manifest published by the local CardApi (embedded rules until
@@ -448,6 +467,7 @@ if (Enabled("deckapi"))
     if (authApp is not null) deckApi.WaitFor(authApp);
     if (decksApp is not null) deckApi.WithReferenceRelationship(decksApp.Resource);
     if (cardApiResource is not null) deckApi.WithReferenceRelationship(cardApiResource);
+    if (gameApiResource is not null) deckApi.WithReferenceRelationship(gameApiResource);
 
     deckApiPg.WithParentRelationship(deckApi.Resource);
     deckApiResource = deckApi.Resource;
@@ -700,6 +720,7 @@ if (Enabled("website"))
 
     // Group the MariaDB server under the website in the dashboard — see decks.
     websiteDb.WithParentRelationship(website.Resource);
+    if (gameApiResource is not null) website.WithReferenceRelationship(gameApiResource);
 
     // Auto-seed alice as a website admin (mirrors the decks admin seed) so it
     // survives a DB reset / fresh start: an idempotent UPSERT keyed on her FIXED

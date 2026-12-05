@@ -100,6 +100,11 @@ define('CARDAPI_URL',       'http://altered-cardapi:8080');
 define('CARDAPI_PUBLIC_URL', 'https://cardapi.altered.re');
 define('CARDAPI_ADMIN_KEY', 'dev-admin-key');
 
+// GameApi (local mock): /pages/tournaments, /pages/tournament, and Admin > Tournaments.
+// Assumes the "gameapi-mock" service is enabled (container port 8080, dev adjustment key set by apphost.cs).
+define('TOURNAMENTS_API_URL', 'http://altered-gameapi:8080');
+define('TOURNAMENTS_API_KEY', 'dev-adjustment-key');
+
 // ─── Deployment ───────────────────────────────────────────────────────────────
 define('BASE_URL', '');
 define('SITE_NAME', 'AlteredCore');
