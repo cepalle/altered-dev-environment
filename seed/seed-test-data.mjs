@@ -42,8 +42,16 @@ const TEST_USERS = {
 };
 
 const DECKS_API_URL = process.env.DECKS_API_URL || 'http://localhost:8001';
+const PROD_DECKS_API_URL = process.env.PROD_DECKS_API_URL || 'https://decks.alteredcore.org';
 const COLLECTION_API_URL = process.env.COLLECTION_API_URL || 'http://localhost:8002';
 const CARDS_PROD_URL = process.env.ALTERED_CORE_URL || 'https://cards.alteredcore.org';
+
+const CONTEST_OWNER = {
+  id: '00000000-0000-0000-0000-000000000099',
+  sub: '00000000-0000-0000-0000-000000000099',
+  username: 'AlteredCore',
+  email: 'contest@example.test',
+};
 
 // ---------------------------------------------------------------------------
 // CLI & Environment Helpers
@@ -1566,7 +1574,256 @@ function buildDeckFixtures() {
   return defs;
 }
 
-async function seedDecks({ decksPg, dryRun }) {
+async function fetchProdDeck(id) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const res = await fetch(`${PROD_DECKS_API_URL}/api/decks/${encodeURIComponent(id)}?locale=fr`, {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function mapWithConcurrency(items, concurrency, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const idx = next++;
+      results[idx] = await fn(items[idx], idx);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()));
+  return results;
+}
+
+function normalizeSeededDeckLines(rawLines) {
+  const byRef = new Map();
+  for (const item of Array.isArray(rawLines) ? rawLines : []) {
+    const cardRef = String(item?.cardReference ?? item?.ref ?? '').trim();
+    const qty = Number(item?.quantity ?? item?.qty ?? 0);
+    if (!cardRef || !Number.isFinite(qty) || qty <= 0) continue;
+    const prev = byRef.get(cardRef);
+    const name = item?.name ? String(item.name).slice(0, 255) : (prev?.name ?? null);
+    byRef.set(cardRef, { qty: (prev?.qty ?? 0) + Math.round(qty), name });
+  }
+  return byRef;
+}
+
+async function seedStarterAndContestDecks({ decksPg, websiteDb, websiteRepo, dryRun }) {
+  const targets = new Map();
+
+  // 1. Starter Deck Contest JSON (186 public decks linked from /pages/decks?tab=contest)
+  const contestCandidates = [
+    path.join(websiteRepo, 'frontend', 'src', 'app', 'features', 'decks', 'contest', 'starter-deck-contest.json'),
+    path.join(websiteRepo, 'features', 'cards', 'data', 'starter-deck-contest-collection.json'),
+  ];
+  const contestFile = contestCandidates.find((p) => fs.existsSync(p));
+  if (contestFile) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(contestFile, 'utf8'));
+      for (const d of Array.isArray(parsed?.decks) ? parsed.decks : []) {
+        const id = String(d?.id ?? '').trim().toLowerCase();
+        if (!id) continue;
+        targets.set(id, {
+          id,
+          fallbackName: String(d?.name || id),
+          fallbackFormat: 'nuc',
+          fallbackLines: [],
+        });
+      }
+    } catch (err) {
+      console.warn(`  [warn] Failed to read ${contestFile}: ${err.message}`);
+    }
+  }
+
+  // 2. Deck Contest Vote decks from MariaDB (dev_plugin_dcv_decks -> /pages/vote)
+  if (websiteDb) {
+    try {
+      const dcvRows = queryMariaDbRows(
+        websiteDb,
+        "SELECT deck_uuid, faction, hero, data FROM dev_plugin_dcv_decks WHERE active = 1 AND deck_uuid IS NOT NULL AND deck_uuid <> '';",
+      );
+      for (const row of dcvRows) {
+        const id = String(row.deck_uuid ?? '').trim().toLowerCase();
+        if (!id || targets.has(id)) continue;
+        let fallbackLines = [];
+        try {
+          const parsed = row.data ? JSON.parse(row.data) : null;
+          const langData = parsed?.fr || parsed?.en || null;
+          if (langData?.hero_ref) {
+            fallbackLines.push({ cardReference: langData.hero_ref, quantity: 1, name: langData.hero || row.hero || '' });
+          }
+          if (Array.isArray(langData?.cards)) {
+            fallbackLines.push(...langData.cards);
+          }
+        } catch {
+          // ignore malformed dcv JSON
+        }
+        targets.set(id, {
+          id,
+          fallbackName: `${row.hero || row.faction || 'Contest Deck'} (${id.slice(0, 8)})`,
+          fallbackFormat: 'standard',
+          fallbackLines,
+        });
+      }
+    } catch (err) {
+      console.warn(`  [warn] Could not read dev_plugin_dcv_decks: ${err.message}`);
+    }
+  }
+
+  const existingIds = new Set(
+    queryPostgresRows(decksPg, 'altered_deck', 'SELECT id::text FROM deck;').map((r) => String(r[0]).toLowerCase()),
+  );
+  const missing = [...targets.values()].filter((t) => !existingIds.has(t.id));
+  if (missing.length === 0) {
+    console.log(`  -> Starter/contest decks already present (0/${targets.size} missing).`);
+    return 0;
+  }
+  if (dryRun) {
+    console.log(`  -> Starter/contest decks missing (dry-run): ${missing.length}/${targets.size}`);
+    return missing.length;
+  }
+
+  execPostgres(
+    decksPg,
+    'altered_deck',
+    `INSERT INTO "user" (id, keycloak_id, email, username, created_at, is_admin, locale)
+     VALUES (${pgStr(CONTEST_OWNER.id)}, ${pgStr(CONTEST_OWNER.sub)}, ${pgStr(CONTEST_OWNER.email)}, ${pgStr(CONTEST_OWNER.username)}, NOW() AT TIME ZONE 'UTC', false, 'fr')
+     ON CONFLICT (keycloak_id) DO NOTHING;`,
+  );
+  const ownerRows = queryPostgresRows(
+    decksPg,
+    'altered_deck',
+    `SELECT id::text FROM "user" WHERE keycloak_id = ${pgStr(CONTEST_OWNER.sub)} LIMIT 1;`,
+  );
+  const ownerId = ownerRows[0]?.[0] || CONTEST_OWNER.id;
+
+  console.log(`  -> Fetching ${missing.length} starter/contest decks from ${PROD_DECKS_API_URL}...`);
+  const fetched = await mapWithConcurrency(missing, 10, async (entry) => ({
+    entry,
+    remote: await fetchProdDeck(entry.id),
+  }));
+
+  const prepared = [];
+  let failedFetches = 0;
+  for (const { entry, remote } of fetched) {
+    const rawLines =
+      Array.isArray(remote?.canonicalCards) && remote.canonicalCards.length > 0
+        ? remote.canonicalCards
+        : Array.isArray(remote?.cards) && remote.cards.length > 0
+          ? remote.cards
+          : Array.isArray(remote?.deckCards) && remote.deckCards.length > 0
+            ? remote.deckCards
+            : entry.fallbackLines;
+    const cardsMap = normalizeSeededDeckLines(rawLines);
+    if (cardsMap.size === 0) {
+      failedFetches++;
+      continue;
+    }
+    prepared.push({
+      id: entry.id,
+      name: String(remote?.name || entry.fallbackName).slice(0, 150),
+      description: remote?.description != null ? String(remote.description) : null,
+      format: String(remote?.format || entry.fallbackFormat),
+      isPublic: remote?.isPublic ?? true,
+      isDraft: remote?.isDraft ?? false,
+      legal: remote?.legal ?? true,
+      createdAt: remote?.createdAt ? String(remote.createdAt) : null,
+      updatedAt: remote?.updatedAt ? String(remote.updatedAt) : null,
+      stats: remote?.stats ?? null,
+      cards: [...cardsMap.entries()],
+    });
+  }
+
+  let inserted = 0;
+  for (let i = 0; i < prepared.length; i += 25) {
+    const batch = prepared.slice(i, i + 25);
+    const deckValues = batch
+      .map(
+        (d) => `(
+        ${pgStr(d.id)}::uuid,
+        ${pgStr(d.name)},
+        ${pgStr(d.description)},
+        ${pgStr(d.format)},
+        ${d.isPublic ? 'true' : 'false'},
+        ${d.isDraft ? 'true' : 'false'},
+        ${d.legal ? 'true' : 'false'},
+        COALESCE(${d.createdAt ? pgStr(d.createdAt) : 'NULL'}::timestamptz AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'),
+        ${d.updatedAt ? `${pgStr(d.updatedAt)}::timestamptz AT TIME ZONE 'UTC'` : 'NULL'},
+        ${pgStr(ownerId)}::uuid,
+        0,
+        0,
+        ${d.stats ? `${pgStr(JSON.stringify(d.stats))}::json` : 'NULL'}
+      )`,
+      )
+      .join(',\n');
+
+    const cardValues = batch
+      .flatMap((d) =>
+        d.cards.map(
+          ([cardRef, info]) =>
+            `(${pgStr(d.id)}::uuid, ${pgStr(cardRef)}, ${info.qty}, ${pgStr(info.name)})`,
+        ),
+      )
+      .join(',\n');
+
+    execPostgres(
+      decksPg,
+      'altered_deck',
+      `
+      INSERT INTO deck (id, name, description, format, is_public, is_draft, legal, created_at, updated_at, user_id, view_count, upvote_count, stats)
+      VALUES ${deckValues}
+      ON CONFLICT (id) DO NOTHING;
+
+      ${cardValues ? `INSERT INTO deck_card (deck_id, card_reference, quantity, name) VALUES ${cardValues} ON CONFLICT (deck_id, card_reference) DO NOTHING;` : ''}
+      `,
+    );
+    inserted += batch.length;
+  }
+
+  console.log(
+    `  -> Starter/contest decks inserted: ${inserted}/${missing.length}` +
+      (failedFetches > 0 ? ` (skipped ${failedFetches} unavailable)` : ''),
+  );
+  return inserted;
+}
+
+function syncLegacyDecksToDeckApi({ deckApi, dryRun }) {
+  if (!deckApi || dryRun) return;
+  console.log('  -> Syncing decks from altered-decks-pg into DeckApi (import-legacy)...');
+  const res = spawnSync(
+    'docker',
+    [
+      'exec',
+      deckApi,
+      'dotnet',
+      '/app/DeckApi.dll',
+      'import-legacy',
+      '--source',
+      'Host=altered-decks-pg;Database=altered_deck;Username=postgres;Password=altereddev',
+    ],
+    { encoding: 'utf8' },
+  );
+  if (res.status !== 0) {
+    throw new Error(`DeckApi import-legacy failed (exit ${res.status}):\n${res.stderr}\n${res.stdout}`);
+  }
+  const summaryLine = (res.stdout || '')
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(-1)[0];
+  if (summaryLine) console.log(`  -> DeckApi sync: ${summaryLine}`);
+}
+
+async function seedDecks({ decksPg, deckApi, websiteDb, websiteRepo, dryRun }) {
   console.log('\n[decks] Seeding community & personal decks across all formats...');
   if (!decksPg) {
     console.log('  [skip] altered-decks-pg container not running.');
@@ -1685,6 +1942,9 @@ async function seedDecks({ decksPg, dryRun }) {
       execPostgres(decksPg, 'altered_deck', viewUpdates.join('\n'));
     }
   }
+
+  await seedStarterAndContestDecks({ decksPg, websiteDb, websiteRepo, dryRun });
+  syncLegacyDecksToDeckApi({ deckApi, dryRun });
 
   console.log(
     `  -> Decks created: ${created} (total seeded tracked: ${Object.keys(deckIdByAlteredId).length}), Upvotes added: ${upvotesAdded}`,
@@ -2298,6 +2558,7 @@ async function main() {
   const ctx = {
     websiteDb: findContainer(containers, 'altered-website-db-'),
     decksPg: findContainer(containers, 'altered-decks-pg-'),
+    deckApi: findContainer(containers, 'altered-deckapi-'),
     collectionPg: findContainer(containers, 'altered-collection-pg-'),
     ownershipPg: findContainer(containers, 'altered-ownership-pg-'),
     websiteRepo,
