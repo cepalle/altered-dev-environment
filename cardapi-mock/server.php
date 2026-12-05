@@ -308,7 +308,7 @@ function cardapiMockDefaultState(): array
     ];
 
     return [
-        'seedVersion'   => 2,
+        'seedVersion'   => 3,
         'banlistGroups' => [
             [
                 'code'      => 'constructed',
@@ -351,14 +351,14 @@ function cardapiMockDefaultState(): array
                     [
                         'code'        => 'S4',
                         'label'       => 'Saison 4',
-                        'allowlistId' => 'frontier_s04',
+                        'allowlistId' => 'frontier',
                         'banned'      => [],
                         'suspended'   => [],
                     ],
                     [
                         'code'        => 'S5',
                         'label'       => 'Saison 5',
-                        'allowlistId' => 'frontier_s05',
+                        'allowlistId' => 'frontier',
                         'banned'      => ['AX_04_C'],
                         'suspended'   => [],
                     ],
@@ -405,8 +405,7 @@ function cardapiMockDefaultState(): array
             'url'         => null,
         ],
         'allowlists' => [
-            ['id' => 'frontier_s04', 'publishedVersion' => 1],
-            ['id' => 'frontier_s05', 'publishedVersion' => 2],
+            ['id' => 'frontier', 'publishedVersion' => 2],
             ['id' => 'frontier_s06', 'publishedVersion' => null],
         ],
         'releases' => [
@@ -611,7 +610,7 @@ function cardapiMockLoadState(): array
     }
     $raw  = file_get_contents($path);
     $data = is_string($raw) ? json_decode($raw, true) : null;
-    if (!is_array($data) || (int) ($data['seedVersion'] ?? 1) < 2) {
+    if (!is_array($data) || (int) ($data['seedVersion'] ?? 1) < 3) {
         $state = cardapiMockDefaultState();
         cardapiMockSaveState($state);
         return $state;
