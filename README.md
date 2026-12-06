@@ -18,7 +18,7 @@ The scripts check prerequisites — **.NET 10 SDK**, **Aspire CLI 17**, **Docker
 | `altered-auth` | http://auth.altered.local.gd:18080 | local | Keycloak 26.7.2, realm `players`, admin `admin`/`admin` |
 | `altered-decks-api` | http://decks.altered.local.gd:8001 (or http://localhost:8001) | local | Legacy PHP/Symfony/FrankenPHP + Postgres; admin at `/admin/login` |
 | `altered-deckapi` | http://deckapi.altered.local.gd:8006 (or http://localhost:8006) | local | DeckApi (C#/.NET 10) + Postgres: primary decks API, synced with local `altered-decks-api` |
-| `altered-cardapi` | http://cardapi.altered.local.gd:8008 (or http://localhost:8008) | local (or `cardapi-mock`) | CardApi (C#/.NET 11) + Postgres: card referential, formats/ban lists, Frontier pools, Deckfmt, search index builds |
+| `altered-cardapi` | http://cardapi.altered.local.gd:8008 (or http://localhost:8008) | local | CardApi (C#/.NET 11) + Postgres: card referential, formats/ban lists, Frontier pools, Deckfmt, search index builds |
 | `altered-gameapi` | http://gameapi.altered.local.gd:8009 (or http://localhost:8009) | mock (opt-in) | Lightweight PHP mock (`gameapi-mock`) for `/pages/tournaments`, admin tournament adjustments, and DeckApi tournament-decks sync |
 | `altered-bga-api` | http://localhost:8007 | local | Board Game Arena gateway (C#) + Postgres; decks from DeckApi, cards from local uniques API, alt arts from AlteredOwnership |
 | `altered-collection-api` | http://collection.altered.local.gd:8002 (or http://localhost:8002) | local | Physical playset collection API (Symfony/API Platform/FrankenPHP + Postgres); docs at `/api/docs` |
@@ -45,14 +45,13 @@ The scripts check prerequisites — **.NET 10 SDK**, **Aspire CLI 17**, **Docker
 - **`altered-decks-api`** is the legacy Symfony/FrankenPHP service (`altered-decks-pg-data` volume).
 - **Sealed pools (`altered-draft`)**: both deck APIs validate sealed decks against `altered-draft` on the host (`http://host.docker.internal:8080` by default; override via `AlteredDraftUrl` in `appsettings.Local.json`). When `altered-draft` is not running, only sealed deck verification fails; other formats are unaffected.
 
-### cardapi (CardApi) & cardapi-mock
+### cardapi (CardApi)
 
 `altered-cardapi` (`Altered-Re-Union/CardApi`, C#/.NET 11) is the canonical card referential, format/ban-list manager, Frontier pool publisher, and search-index builder:
 
 - **Seed**: one-shot `altered-cardapi-seed` runs `import-cardsdata --release --if-empty`, cloning the latest public `CardsData` release tag (pin with `"CardApi": { "SeedTag": "v3" }`) into `altered-cardapi-pg-data` and `altered-cardapi-cardsdata`.
 - **Local public storage**: `.data/cardapi/public` on the host, served at `http://altered-cardapi:8080/storage/public/` (`manifest.json`, pools, `deck-formats.json`, `deckfmt/`, `search/full_index.tar.zst`). `DeckApi` polls rules from it every 30 s, and `altered-uniques-api` automatically uses its index/pools once published (restart the AppHost after the first index build).
 - **Admin**: `X-Api-Key: dev-admin-key` (plus `X-Actor: <name>` on writes).
-- **Mock fallback (`cardapi-mock`)**: contributors without access to the private `CardApi` repo can set `"Services": { "cardapi": { "Enabled": false }, "cardapi-mock": { "Enabled": true } }` in `appsettings.Local.json` to run `[cardapi-mock/server.php](cardapi-mock/server.php)` under the same `altered-cardapi:8080` alias.
 
 ### gameapi-mock
 
@@ -139,4 +138,4 @@ Note: seeding updates the tracked file `alteredcore-website/features/events/data
 
 ## Adding or disabling a service
 
-Toggle `Services:<name>:Enabled` in `appsettings.Local.json` to disable an enabled service (or enable `cardapi-mock` / `gameapi-mock`), or register new resources in `apphost.cs` (`repoUrls`).
+Toggle `Services:<name>:Enabled` in `appsettings.Local.json` to disable an enabled service (or enable `gameapi-mock`), or register new resources in `apphost.cs` (`repoUrls`).

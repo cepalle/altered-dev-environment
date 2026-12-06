@@ -365,22 +365,6 @@ if (Enabled("cardapi"))
     var publishedFormats = File.Exists(Path.Combine(cardApiPublicDir, "manifest.json"));
     Console.WriteLine($"[altered] cardapi: public directory {cardApiPublicDir} (index: {(publishedIndex ? "published" : "none yet")}, formats manifest: {(publishedFormats ? "published" : "none yet")}).");
 }
-else if (Enabled("cardapi-mock"))
-{
-    // Lightweight PHP mock of CardApi for contributors without access to the private CardApi repo.
-    // Shares the `altered-cardapi` network alias, port 8008 -> 8080, and `dev-admin-key` so
-    // website/config.local.php works unchanged.
-    var cardApiMock = builder.AddContainer("altered-cardapi", "php", "8.4-cli")
-        .WithBindMount(Path.Combine(appHostDir, "cardapi-mock"), "/app", isReadOnly: true)
-        .WithArgs("php", "-S", "0.0.0.0:8080", "/app/server.php")
-        .WithEnvironment("CARDAPI_ADMIN_KEY", "dev-admin-key")
-        .WithEnvironment("CARDAPI_MOCK_STATE", "/tmp/cardapi-mock-state.json")
-        .WithHttpEndpoint(port: 8008, targetPort: 8080, name: "http")
-        .WithHttpHealthCheck("/healthz")
-        .WithUrl("http://cardapi.altered.local.gd:8008/api/formats", "formats (mock)");
-
-    cardApiResource = cardApiMock.Resource;
-}
 
 if (Enabled("gameapi-mock"))
 {

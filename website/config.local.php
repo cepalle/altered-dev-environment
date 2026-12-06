@@ -94,11 +94,12 @@ define('OWNERSHIP_WEB_URL', 'http://ownership.altered.local.gd:8003');
 define('COLLECTION_API_URL', 'http://altered-collection-api:80');
 define('COLLECTION_USE_API', true);
 
-// CardApi (local card referential): Admin > Referential · Ban lists / Formats / Cards / Lore / Releases.
+// CardApi (local card referential): Admin > Referential · Ban lists / Formats / Cards / Lore / Rulings / Releases / Search index.
 // Assumes the "cardapi" service is enabled (container port 8080, dev admin key set by apphost.cs).
-define('CARDAPI_URL',       'http://altered-cardapi:8080');
-define('CARDAPI_PUBLIC_URL', 'https://cardapi.altered.re');
-define('CARDAPI_ADMIN_KEY', 'dev-admin-key');
+// CardApi allows all origins for GET/OPTIONS when Cors:AllowOriginRegex is empty, so the browser can hit :8008 directly.
+define('CARDAPI_URL',        'http://altered-cardapi:8080');
+define('CARDAPI_PUBLIC_URL', 'http://localhost:8008');
+define('CARDAPI_ADMIN_KEY',  'dev-admin-key');
 
 // GameApi (local mock): /pages/tournaments, /pages/tournament, and Admin > Tournaments.
 // Assumes the "gameapi-mock" service is enabled (container port 8080, dev adjustment key set by apphost.cs).

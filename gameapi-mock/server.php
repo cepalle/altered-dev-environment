@@ -243,7 +243,7 @@ function gameapiMockBuildFactionDeck(string $faction, string $heroRef, string $m
 {
     $entries = [[1, $heroRef]];
 
-    // Use real CORE card numbers (04..20), avoiding OR_21 (banned in cardapi-mock).
+    // Use real CORE card numbers (04..20), avoiding higher card slots that may be banned/suspended.
     $slots = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
     if ($variant === 1) {
         $slots = [4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18];
