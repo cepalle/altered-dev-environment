@@ -239,26 +239,57 @@ function gameapiMockEncodeDeckfmtV2(array $entries): string
 
 /* ── Seed data builder ────────────────────────────────────────────────────── */
 
+function gameapiMockUniqueRef(string $faction, string $mode): string
+{
+    // Verified in-faction uniques (<= 65535 for Deckfmt 16-bit instance encoding).
+    // Frontier entries are drawn from CardsData frontier.s01.json (`included_refs`).
+    $frontier = [
+        'AX' => 'ALT_ALIZE_B_AX_33_U_15247',
+        'BR' => 'ALT_ALIZE_B_BR_33_U_14876',
+        'LY' => 'ALT_ALIZE_B_LY_33_U_18067',
+        'MU' => 'ALT_ALIZE_B_MU_33_U_13853',
+        'OR' => 'ALT_ALIZE_B_OR_33_U_6952',
+        'YZ' => 'ALT_ALIZE_B_YZ_33_U_16700',
+    ];
+    $standard = [
+        'AX' => 'ALT_CORE_B_AX_04_U_3463',
+        'BR' => 'ALT_CORE_B_BR_04_U_134',
+        'LY' => 'ALT_CORE_B_LY_04_U_7040',
+        'MU' => 'ALT_CORE_B_MU_04_U_3503',
+        'OR' => 'ALT_CORE_B_OR_04_U_1625',
+        'YZ' => 'ALT_CORE_B_YZ_04_U_4885',
+    ];
+    if ($mode === 'FRONTIER') {
+        return $frontier[$faction] ?? "ALT_ALIZE_B_{$faction}_33_U_1";
+    }
+    return $standard[$faction] ?? "ALT_CORE_B_{$faction}_04_U_1";
+}
+
 function gameapiMockBuildFactionDeck(string $faction, string $heroRef, string $mode, int $variant = 0): string
 {
     $entries = [[1, $heroRef]];
 
-    // Use real CORE card numbers (04..20), avoiding higher card slots that may be banned/suspended.
+    // Real CORE card numbers (04..20), avoiding higher slots that may be banned/suspended.
     $slots = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    // Real ALIZE card numbers (33..45 exist as both C and R1 across all 6 factions).
+    $alizeSlots = [33, 34, 35];
     if ($variant === 1) {
         $slots = [4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18];
+        $alizeSlots = [33, 36, 37];
     } elseif ($variant === 2) {
         $slots = [5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 19, 20];
+        $alizeSlots = [33, 38, 39];
     }
 
     $upperMode = strtoupper($mode);
     if ($upperMode === 'SINGLETON') {
-        // 39 distinct cards (13 C + 13 R1 + 13 from ALIZE/CORE)
-        foreach (range(4, 16) as $n) {
-            $num = str_pad((string) $n, 2, '0', STR_PAD_LEFT);
-            $entries[] = [1, "ALT_CORE_B_{$faction}_{$num}_C"];
-            $entries[] = [1, "ALT_CORE_B_{$faction}_{$num}_R1"];
-            $entries[] = [1, "ALT_ALIZE_B_{$faction}_{$num}_C"];
+        // 39 distinct cards (13 CORE C + 13 CORE R1 + 13 ALIZE C using valid 33..45 numbers)
+        for ($i = 0; $i < 13; $i++) {
+            $coreNum  = str_pad((string) (4 + $i), 2, '0', STR_PAD_LEFT);
+            $alizeNum = str_pad((string) (33 + $i), 2, '0', STR_PAD_LEFT);
+            $entries[] = [1, "ALT_CORE_B_{$faction}_{$coreNum}_C"];
+            $entries[] = [1, "ALT_CORE_B_{$faction}_{$coreNum}_R1"];
+            $entries[] = [1, "ALT_ALIZE_B_{$faction}_{$alizeNum}_C"];
         }
         return gameapiMockEncodeDeckfmtV2($entries);
     }
@@ -267,14 +298,25 @@ function gameapiMockBuildFactionDeck(string $faction, string $heroRef, string $m
     foreach ($slots as $idx => $n) {
         $num = str_pad((string) $n, 2, '0', STR_PAD_LEFT);
         if ($upperMode === 'STANDARD' && $idx === 0) {
-            // Include 1 Unique + 2 Commons of the same family to showcase <ac-unique-card>
-            $entries[] = [1, "ALT_CORE_B_{$faction}_{$num}_U_1"];
-            $entries[] = [2, "ALT_CORE_B_{$faction}_{$num}_C"];
+            // Include 1 in-faction CORE Unique + 2 Commons of the same family to showcase <ac-unique-card>
+            $entries[] = [1, gameapiMockUniqueRef($faction, 'STANDARD')];
+            $entries[] = [2, "ALT_CORE_B_{$faction}_04_C"];
+            continue;
+        }
+        if ($upperMode === 'FRONTIER' && $idx >= 10) {
+            $alizeNum = str_pad((string) $alizeSlots[$idx - 10], 2, '0', STR_PAD_LEFT);
+            if ($idx === 10) {
+                // Include 1 Frontier-legal in-faction ALIZE Unique + 2 Commons of the same family
+                $entries[] = [1, gameapiMockUniqueRef($faction, 'FRONTIER')];
+                $entries[] = [2, "ALT_ALIZE_B_{$faction}_{$alizeNum}_C"];
+                continue;
+            }
+            $rarity = ($idx % 3 === 1) ? 'R1' : 'C';
+            $entries[] = [3, "ALT_ALIZE_B_{$faction}_{$alizeNum}_{$rarity}"];
             continue;
         }
         $rarity = ($idx % 3 === 1) ? 'R1' : 'C';
-        $set    = ($upperMode === 'FRONTIER' && $idx >= 10) ? 'ALIZE' : 'CORE';
-        $entries[] = [3, "ALT_{$set}_B_{$faction}_{$num}_{$rarity}"];
+        $entries[] = [3, "ALT_CORE_B_{$faction}_{$num}_{$rarity}"];
     }
 
     return gameapiMockEncodeDeckfmtV2($entries);
@@ -582,7 +624,7 @@ function gameapiMockDefaultState(): array
     }
 
     return [
-        'seedVersion'         => 1,
+        'seedVersion'         => 2,
         'tournaments'         => $tournaments,
         'playersByTournament' => $playersByTournament,
         'tournamentDecksLog'  => $deckLog,
@@ -613,7 +655,7 @@ function gameapiMockLoadState(): array
     }
     $raw  = file_get_contents($path);
     $data = is_string($raw) ? json_decode($raw, true) : null;
-    if (!is_array($data) || (int) ($data['seedVersion'] ?? 0) < 1) {
+    if (!is_array($data) || (int) ($data['seedVersion'] ?? 0) < 2) {
         $state = gameapiMockDefaultState();
         gameapiMockSaveState($state);
         return $state;
