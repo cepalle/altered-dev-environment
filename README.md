@@ -82,9 +82,10 @@ The scripts check prerequisites — **.NET 10 SDK**, **Aspire CLI 17**, **Docker
   - **Auth**: local Keycloak (`main-site` client, scopes `openid profile email read-decks write-deck read-collection`).
   - **Decks & Collection**: `DECKS_API_URL` → `http://altered-deckapi:8080` (`DECKS_API_MAINTENANCE_KEY = dev-maintenance-key`), `COLLECTION_API_URL` → `http://altered-collection-api:80`.
   - **Digital Ownership**: `OWNERSHIP_API_URL` → `http://altered-ownership:8080`, `OWNERSHIP_WEB_URL` → `http://ownership.altered.local.gd:8003`.
-  - **CardApi**: `CARDAPI_URL` → `http://altered-cardapi:8080` (`dev-admin-key`) for the admin *Referential* pages (`cardref-banlists`, `cardref-formats`, `cardref-rulings`, `cardref-cards`, `cardref-lore`, `cardref-releases`, `cardref-index`) and `uniquesFrontierFormat()`.
+  - **CardApi**: `CARDAPI_URL` → `http://altered-cardapi:8080` (`dev-admin-key`) for all 7 admin *Referential* pages (`cardref-banlists`, `cardref-formats`, `cardref-rulings`, `cardref-cards`, `cardref-lore`, `cardref-releases`, `cardref-index`) and `uniquesFrontierFormat()`; `CARDAPI_PUBLIC_URL` → `http://localhost:8008` emitted to the browser via `spaPublicServiceUrl('CARDAPI')`.
   - **GameApi**: `TOURNAMENTS_API_URL` → `http://altered-gameapi:8080` (`dev-adjustment-key`) when `gameapi-mock` is enabled.
-  - **Cards & Search**: `UNIQUES_API_URL` points to the local `http://localhost:8005` (`altered-uniques-api`), while legacy `CARDS_API_URL` and `CDN_URL` read from prod.
+  - **Cards & Search**: `UNIQUES_API_URL` (`http://altered-uniques-api:8080`) handles server-side PHP batch hydration and owned-unique queries inside the container, while `UNIQUES_API_PUBLIC_URL` (`http://localhost:8005`) is emitted to the browser via `spaPublicServiceUrl('UNIQUES_API')`; legacy `CARDS_API_URL` and `CDN_URL` read from prod.
+  - **Logging**: `ERROR_LOG_TARGET` → `php://stderr` so PHP logs show up in Aspire / `docker logs`.
 - **Seed & prod content mirror**: `AC_STACK_SEED=1` and `AC_STACK_MIRROR=1` load the main menu (`docker/stack/seed.php`) and mirror public `altered.re` articles/pages/menus/images (`docker/stack/mirror-prod.php`) once per DB volume. Force a refresh with `docker exec <altered-website-container> php docker/stack/mirror-prod.php --force`.
 
 ### uniques (uniques-search-api) & uniques-ui
@@ -123,7 +124,7 @@ Confidential clients like `toxicity-deckbuilder` require browser consent; log in
 
 ## Test data seeding
 
-Once the stack is running, populate idempotent test data across events, website CMS, decks, physical collection, and digital ownership + boosters:
+Once the Aspire stack is running, populate idempotent test data across events, website CMS & features, decks, physical collection, and digital ownership + boosters without deleting existing data:
 
 ```pwsh
 ./seed.ps1      # Windows / PowerShell
@@ -131,10 +132,13 @@ Once the stack is running, populate idempotent test data across events, website 
 ```
 
 Requires **Node.js 20+** (zero npm dependencies). Options:
-- `--only=events,website,decks,collection,ownership` — seed specific modules only.
+- `--only=events,website,decks,collection,ownership` (or `--only events,decks`) — seed specific modules only. In PowerShell, quoting (`./seed.ps1 '--only=events,decks'`) is recommended; `seed.ps1` also re-joins unquoted comma arguments automatically.
 - `--dry-run` — preview actions without mutating databases or files.
+- `--help` / `-h` — print CLI usage and optional environment overrides (`DECKS_API_URL`, `COLLECTION_API_URL`, `ALTERED_CORE_URL`, `ALTERED_REPOS_DIR`, `WEBSITE_DB_PASSWORD`, `PG_PASSWORD`).
 
-Note: seeding updates the tracked file `alteredcore-website/features/events/data/bga-tournaments.json` in your working tree and copies brand logos into the git-ignored `alteredcore-website/uploads/p_reunion-events/brands/`.
+The `decks` module creates fixtures (plus starter/contest decks) via `altered-decks-pg` and, when `altered-deckapi` is running, runs `dotnet /app/DeckApi.dll import-legacy` to sync decks, upvotes, and `view_count` into `DeckApi` (`:8006`, which `altered-website` reads).
+
+Note: seeding merges seeded tournaments into the tracked file `alteredcore-website/features/events/data/bga-tournaments.json` (preserving existing non-seed entries) and copies brand logos into the git-ignored `alteredcore-website/uploads/p_reunion-events/brands/`.
 
 ## Adding or disabling a service
 
