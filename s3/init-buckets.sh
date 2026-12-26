@@ -264,11 +264,69 @@ if [ -d "${SEED_DIR}" ]; then
   done
 
   if [ -d "${SEED_DIR}/deckfmt" ]; then
+    # Upload table files before deckfmt/manifest.json so readers never see a manifest pointing to missing tables.
     find "${SEED_DIR}/deckfmt" -type f | while IFS= read -r f; do
       rel="${f#"${SEED_DIR}/"}"
+      [ "${rel}" = "deckfmt/manifest.json" ] && continue
       copy_if_missing "${f}" "${rel}"
     done
+    copy_if_missing "${SEED_DIR}/deckfmt/manifest.json" "deckfmt/manifest.json"
   fi
+fi
+
+seed_deckfmt_from_prod() {
+  tmp_manifest="$(mktemp /tmp/s3-deckfmt-manifest.XXXXXX)"
+  remote_manifest="${PROD_FORMATS_BASE}/deckfmt/manifest.json"
+  echo "[s3-init] Seeding ${FORMATS_BUCKET}/deckfmt/ from ${remote_manifest}..."
+  if ! curl -fsSL -o "${tmp_manifest}" "${remote_manifest}" || [ ! -s "${tmp_manifest}" ]; then
+    rm -f "${tmp_manifest}"
+    echo "[s3-init] WARNING: optional ${remote_manifest} could not be downloaded; skipping." >&2
+    return 0
+  fi
+
+  paths="$(grep -o '"path"[[:space:]]*:[[:space:]]*"[^"]*"' "${tmp_manifest}" | sed 's/^"path"[[:space:]]*:[[:space:]]*"\(.*\)"$/\1/' || true)"
+  all_ok="true"
+  for table_path in ${paths}; do
+    case "${table_path}" in
+      ""|*/*|*..*)
+        echo "[s3-init] WARNING: skipping unsafe deckfmt table path '${table_path}'." >&2
+        all_ok="false"
+        continue
+        ;;
+    esac
+    if object_exists "deckfmt/${table_path}"; then
+      continue
+    fi
+    tmp_table="$(mktemp /tmp/s3-deckfmt-table.XXXXXX)"
+    remote_table="${PROD_FORMATS_BASE}/deckfmt/${table_path}"
+    if curl -fsSL -o "${tmp_table}" "${remote_table}" && [ -s "${tmp_table}" ]; then
+      echo "[s3-init] Uploading ${FORMATS_BUCKET}/deckfmt/${table_path}..."
+      upload_file "${tmp_table}" "deckfmt/${table_path}" "application/json"
+    else
+      echo "[s3-init] WARNING: failed to download ${remote_table}; skipping deckfmt/manifest.json upload." >&2
+      all_ok="false"
+    fi
+    rm -f "${tmp_table}"
+  done
+
+  if [ "${all_ok}" = "true" ] && [ -n "${paths}" ]; then
+    echo "[s3-init] Uploading ${FORMATS_BUCKET}/deckfmt/manifest.json..."
+    upload_file "${tmp_manifest}" "deckfmt/manifest.json" "application/json"
+  fi
+  rm -f "${tmp_manifest}"
+}
+
+# Seed deckfmt/manifest.json + version tables:
+# - When CardApi is enabled and no local seed was uploaded, defer to altered-cardapi-seed
+#   (ReleaseSeed.PublishDeckfmtIfMissingAsync) so CardApi publishes the tables and marks
+#   deckfmt_versions.published_at (keeping GET /api/admin/deckfmt/publication upToDate: true).
+# - When CardApi is disabled, fall back to seeding deckfmt/ from prod S3 once.
+if object_exists "deckfmt/manifest.json"; then
+  echo "[s3-init] ${FORMATS_BUCKET}/deckfmt/manifest.json already exists; skipping."
+elif [ "${CARDAPI_ENABLED}" = "true" ]; then
+  echo "[s3-init] Leaving ${FORMATS_BUCKET}/deckfmt/manifest.json absent so altered-cardapi-seed publishes Deckfmt tables."
+else
+  seed_deckfmt_from_prod
 fi
 
 # Seed manifest.json:

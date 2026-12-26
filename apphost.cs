@@ -503,7 +503,7 @@ if (Enabled("cardapi"))
         .WithHttpEndpoint(port: 8008, targetPort: 8080, name: "http")
         .WithEnvironment("ConnectionStrings__cards", cardApiConnection)
         .WithEnvironment("Database__MigrateOnStartup", "false")
-        .WithEnvironment("Cors__AllowOriginRegex", @"^https?://(.*\.altered\.local\.gd|localhost|127\.0\.0\.1)(:\d+)?$|^https://tumult\.altered\.re$")
+        .WithEnvironment("Cors__AllowOriginRegex", @"^https?://([a-z0-9-]+\.altered\.local\.gd|localhost|127\.0\.0\.1)(:\d+)?$|^https://tumult\.altered\.re$")
         .WithEnvironment("ApiKeys__Admin", "dev-admin-key")
         .WithEnvironment("CardsData__Directory", "/data/cardsdata")
         .WithVolume("altered-cardapi-cardsdata", "/data/cardsdata")
@@ -943,15 +943,15 @@ if (Enabled("gameapi"))
 
     if (!Enabled("bga"))
     {
-        Console.WriteLine("[altered] WARNING: gameapi is enabled while bga is disabled; setting AlteredBgaApi__BaseUrl=http://localhost:8007 (GameApi/Program.cs:25 requires a non-empty value).");
+        Console.WriteLine("[altered] gameapi: bga is disabled; clearing AlteredBgaApi__BaseUrl so BGA consolidation stays disabled.");
     }
 
     var gameApi = builder.AddDockerfile("altered-gameapi", gameApiRepo, "build/Dockerfile", stage: "app")
         .WithHttpEndpoint(port: 8009, targetPort: 8080, name: "http")
         .WithEnvironment("ASPNETCORE_ENVIRONMENT", tlsEnabled ? "Production" : "Development")
         .WithEnvironment("ConnectionStrings__gameapidb", gameApiConnection)
-        .WithEnvironment("AlteredBgaApi__BaseUrl", Enabled("bga") ? "http://altered-bga-api:8080" : "http://localhost:8007")
-        .WithEnvironment("AlteredBgaApi__ApiKey", "dev-gamesync-key")
+        .WithEnvironment("AlteredBgaApi__BaseUrl", Enabled("bga") ? "http://altered-bga-api:8080" : "")
+        .WithEnvironment("AlteredBgaApi__ApiKey", Enabled("bga") ? "dev-gamesync-key" : "")
         .WithEnvironment("Keycloak__Authority", $"{AuthUrl}/realms/players")
         .WithEnvironment("ApiKeys__Adjustment", "dev-adjustment-key")
         .WithEnvironment("ApiKeys__DeckApi", "dev-gameapi-deckapi-key")
@@ -1109,6 +1109,8 @@ if (Enabled("website"))
 
     WithLocalTlsTrust(website, addS3Host: true);
 
+    if (authApp is not null) website.WaitFor(authApp);
+    if (deckApiApp is not null) website.WaitFor(deckApiApp);
     if (gameApiResource is not null) website.WithReferenceRelationship(gameApiResource);
     if (cardApiResource is not null) website.WithReferenceRelationship(cardApiResource);
     if (uniquesApiResource is not null) website.WithReferenceRelationship(uniquesApiResource);
@@ -1258,7 +1260,8 @@ if (Enabled("tumult"))
             "--host", "0.0.0.0",
             "--journals", "/data/journals",
             "--archives", "/data/archives",
-            "--game-api-url", Enabled("gameapi") ? "http://altered-gameapi:8080" : "")
+            "--game-api-url", Enabled("gameapi") ? "http://altered-gameapi:8080" : "",
+            "--uniques-search-url", searchUrl)
         .WithVolume("altered-tumult-engine-data", "/data")
         .WithEnvironment("ALTERED_REPLAY_LIST_KEY", tumultReplayListKey)
         .WithEnvironment("ALTERED_LOBBY_KEY", tumultLobbyKey)
@@ -1326,6 +1329,7 @@ if (Enabled("tumult"))
     }
     if (uniquesApiResource is not null)
     {
+        tumultEngine.WithReferenceRelationship(uniquesApiResource);
         tumultLobby.WithReferenceRelationship(uniquesApiResource);
     }
 
