@@ -121,7 +121,6 @@ var searchPublicUrl = !Enabled("uniques") ? SearchProdUrl
 const string DeckApiInternalHost = "altered-deckapi:8080";
 const string DeckApiInternalUrl = $"http://{DeckApiInternalHost}";
 const string DeckApiProdUrl = "https://deckapi.altered.re";
-const string DeckApiLobbyKey = "dev-deckapi-lobby-key";
 
 // S3 (SeaweedFS) shared constants. Matches CardApi/tests/CardApi.Tests/Publishing/S3ObjectStoreTests.cs.
 const string S3Image = "chrislusf/seaweedfs";
@@ -618,7 +617,6 @@ if (Enabled("deckapi"))
         .WithEnvironment("GameApi__ApiKey", "dev-gameapi-deckapi-key")
         .WithEnvironment("ApiKeys__Maintenance", "dev-maintenance-key")
         .WithEnvironment("ApiKeys__Bga", "dev-bga-key")
-        .WithEnvironment("ApiKeys__Lobby", DeckApiLobbyKey)
         .WithEnvironment("Formats__ConfigUrl", s3Enabled || Enabled("cardapi") ? $"{formatsBucketBaseUrl}/deck-formats.json" : "")
         .WithEnvironment("Formats__ManifestUrl", formatsManifestUrl)
         .WithEnvironment("Deckfmt__ManifestUrl", deckfmtManifestUrl)
@@ -1320,7 +1318,6 @@ if (Enabled("tumult"))
         .WithEnvironment("GAME_API_KEY", "dev-lobby-key")
         // The players' decks, read as the engines read them; the Uniques' contents
         .WithEnvironment("DECKS_API_URL", Enabled("deckapi") ? DeckApiInternalUrl : DeckApiProdUrl)
-        .WithEnvironment("DECKS_API_KEY", Enabled("deckapi") ? DeckApiLobbyKey : "")
         .WithEnvironment("UNIQUES_API_URL", searchUrl)
         .WithEnvironment("APP_URL", tumultPublicUrl)
         .WithEnvironment("Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command", "Warning")
