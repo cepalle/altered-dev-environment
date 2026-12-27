@@ -18,6 +18,44 @@ tls:
 
 http:
   middlewares:
+    # Security headers for HTTPS routes whose upstreams do not already emit both HSTS and nosniff.
+    # customResponseHeaders uses Header.Set on the response so upstreams that already emit
+    # X-Content-Type-Options: nosniff (ownership, collection, tumult) never receive duplicate headers.
+    # Intentionally NOT attached to altered-auth or altered-website (both emit their own HSTS + nosniff).
+    altered-security-headers:
+      headers:
+        customResponseHeaders:
+          Strict-Transport-Security: "max-age=31536000; includeSubDomains"
+          X-Content-Type-Options: "nosniff"
+    # Strip SeaweedFS's permissive CORS headers (especially Access-Control-Allow-Credentials: true
+    # and root-path wildcard reflection) before applying explicit HTTPS-only CORS below.
+    altered-s3-strip-cors:
+      headers:
+        customResponseHeaders:
+          Access-Control-Allow-Origin: ""
+          Access-Control-Allow-Credentials: ""
+          Access-Control-Allow-Methods: ""
+          Access-Control-Allow-Headers: ""
+          Access-Control-Expose-Headers: ""
+    # Public S3 bucket CORS: allow HTTPS local dev origins for read-only methods without credentials.
+    altered-s3-cors:
+      headers:
+        accessControlAllowMethods:
+          - "GET"
+          - "HEAD"
+          - "OPTIONS"
+        accessControlAllowOriginListRegex:
+          - "^https://[a-z0-9-]+\\.altered\\.local\\.gd$"
+        accessControlAllowHeaders:
+          - "*"
+        accessControlExposeHeaders:
+          - "ETag"
+          - "Content-Length"
+          - "Content-Type"
+          - "Last-Modified"
+        accessControlAllowCredentials: false
+        accessControlMaxAge: 3600
+        addVaryHeader: true
     # @supabase/supabase-js hardcodes /realtime/v1/*; supabase/realtime serves /socket/*.
     altered-draft-realtime-rewrite:
       replacePathRegex:
@@ -54,6 +92,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: altered-decks-api
 
     altered-collection-api:
@@ -61,6 +101,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: altered-collection-api
 
     altered-ownership:
@@ -68,6 +110,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: altered-ownership
 
     altered-uniques-ui:
@@ -76,6 +120,7 @@ http:
         - websecure
       tls: {}
       middlewares:
+        - altered-security-headers
         - altered-uniques-ui-host
       service: altered-uniques-ui
 
@@ -84,6 +129,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: altered-uniques-api
 
     altered-deckapi:
@@ -91,6 +138,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: altered-deckapi
 
     altered-bga-api:
@@ -98,6 +147,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: altered-bga-api
 
     altered-cardapi:
@@ -105,6 +156,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: altered-cardapi
 
     altered-gameapi:
@@ -112,6 +165,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: altered-gameapi
 
     altered-draft-realtime:
@@ -121,6 +176,7 @@ http:
       priority: 100
       tls: {}
       middlewares:
+        - altered-security-headers
         - altered-draft-realtime-rewrite
         - altered-draft-realtime-host
       service: altered-draft-realtime
@@ -130,6 +186,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: altered-draft
 
     altered-access:
@@ -137,6 +195,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: altered-access
 
     altered-tumult-client:
@@ -144,6 +204,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: altered-tumult-client
 
     altered-newsletter:
@@ -151,6 +213,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: altered-newsletter
 
     altered-s3:
@@ -158,6 +222,10 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
+        - altered-s3-cors
+        - altered-s3-strip-cors
       service: altered-s3
 
     altered-s3-console:
@@ -165,6 +233,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: altered-s3-console
 
     altered-mailpit:
@@ -172,6 +242,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: altered-mailpit
 
     altered-dbgate:
@@ -179,6 +251,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: altered-dbgate
 
     altered-traefik-dashboard:
@@ -186,6 +260,8 @@ http:
       entryPoints:
         - websecure
       tls: {}
+      middlewares:
+        - altered-security-headers
       service: api@internal
 
   services:

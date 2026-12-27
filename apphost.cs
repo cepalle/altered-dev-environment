@@ -75,6 +75,42 @@ var AuthHostHeader = tlsEnabled ? "auth.altered.local.gd" : "auth.altered.local.
 var websitePublicUrl = tlsEnabled ? "https://website.altered.local.gd" : "http://website.altered.local.gd:18181";
 const string CardsProdUrl = "https://cards.alteredcore.org";
 
+// Local CORS origin allowlists: HTTPS-only when Tls:Enabled=true; local HTTP fallback when Tls:Enabled=false.
+var localDotnetCorsOriginRegex = tlsEnabled
+    ? @"^https://[a-z0-9-]+\.altered\.local\.gd$|^https://tumult\.altered\.re$"
+    : @"^http://([a-z0-9-]+\.(altered\.local\.gd|dev\.localhost)|localhost|127\.0\.0\.1)(:\d+)?$|^https://tumult\.altered\.re$";
+var localPhpCorsOriginRegex = tlsEnabled
+    ? "^https://[a-z0-9-]+\\.altered\\.local\\.gd$"
+    : "^http://([a-z0-9-]+\\.(altered\\.local\\.gd|dev\\.localhost)|localhost|127\\.0\\.0\\.1)(:[0-9]+)?$";
+var s3AllowedOrigins = tlsEnabled
+    ? string.Join(",",
+        "https://website.altered.local.gd",
+        "https://tumult.altered.local.gd",
+        "https://uniques-ui.altered.local.gd",
+        "https://ownership.altered.local.gd",
+        "https://cardapi.altered.local.gd",
+        "https://deckapi.altered.local.gd",
+        "https://decks.altered.local.gd",
+        "https://collection.altered.local.gd",
+        "https://draft.altered.local.gd")
+    : string.Join(",",
+        "http://website.altered.local.gd:18181",
+        "http://localhost:18181",
+        "http://127.0.0.1:18181",
+        "http://localhost:8012",
+        "http://localhost:8004",
+        "http://ownership.altered.local.gd:8003",
+        "http://localhost:8003",
+        "http://cardapi.altered.local.gd:8008",
+        "http://localhost:8008",
+        "http://deckapi.altered.local.gd:8006",
+        "http://localhost:8006",
+        "http://decks.altered.local.gd:8001",
+        "http://localhost:8001",
+        "http://collection.dev.localhost:8002",
+        "http://localhost:8002",
+        "http://localhost:8010");
+
 // SearchApi: container alias for the other services, public URL for the browser; production when `uniques` is off.
 const string SearchProdUrl = "https://search.altered.re";
 var searchUrl = Enabled("uniques") ? "http://altered-uniques-api:8080" : SearchProdUrl;
@@ -296,7 +332,7 @@ if (tlsEnabled)
 if (s3Enabled)
 {
     s3App = builder.AddContainer("altered-s3", S3Image, S3ImageTag)
-        .WithArgs("server", "-s3", "-s3.config=/etc/s3.json", "-s3.port=8333", "-filer", "-filer.port=8888", "-dir=/data")
+        .WithArgs("server", "-s3", "-s3.config=/etc/s3.json", "-s3.port=8333", $"-s3.allowedOrigins={s3AllowedOrigins}", "-filer", "-filer.port=8888", "-dir=/data")
         .WithVolume("altered-s3-data", "/data")
         .WithBindMount(Path.Combine(appHostDir, "s3", "s3.json"), "/etc/s3.json", isReadOnly: true)
         .WithHttpEndpoint(port: 8333, targetPort: 8333, name: "s3")
@@ -421,7 +457,7 @@ if (Enabled("decks"))
         .WithEnvironment("SERVER_NAME", ":80")
         .WithEnvironment("DEFAULT_URI", tlsEnabled ? "https://decks.altered.local.gd" : "http://decks.dev.localhost:8001")
         .WithEnvironment("DATABASE_URL", decksDbUrl)
-        .WithEnvironment("CORS_ALLOW_ORIGIN", "^https?://([a-z0-9-]+\\.)*(localhost|127\\.0\\.0\\.1|dev\\.localhost|altered\\.local\\.gd)(:[0-9]+)?$")
+        .WithEnvironment("CORS_ALLOW_ORIGIN", localPhpCorsOriginRegex)
         .WithEnvironment("KEYCLOAK_BASE_URL", AuthUrl)
         .WithEnvironment("KEYCLOAK_REALM", "players")
         .WithEnvironment("KEYCLOAK_CLIENT_ID", "toxicity-deckbuilder")
@@ -503,7 +539,7 @@ if (Enabled("cardapi"))
         .WithHttpEndpoint(port: 8008, targetPort: 8080, name: "http")
         .WithEnvironment("ConnectionStrings__cards", cardApiConnection)
         .WithEnvironment("Database__MigrateOnStartup", "false")
-        .WithEnvironment("Cors__AllowOriginRegex", @"^https?://([a-z0-9-]+\.altered\.local\.gd|localhost|127\.0\.0\.1)(:\d+)?$|^https://tumult\.altered\.re$")
+        .WithEnvironment("Cors__AllowOriginRegex", localDotnetCorsOriginRegex)
         .WithEnvironment("ApiKeys__Admin", "dev-admin-key")
         .WithEnvironment("CardsData__Directory", "/data/cardsdata")
         .WithVolume("altered-cardapi-cardsdata", "/data/cardsdata")
@@ -570,6 +606,7 @@ if (Enabled("deckapi"))
         .WithEnvironment("ASPNETCORE_ENVIRONMENT", tlsEnabled ? "Production" : "Development")
         .WithEnvironment("ConnectionStrings__decks", deckApiDb)
         .WithEnvironment("Database__MigrateOnStartup", "false")
+        .WithEnvironment("Cors__AllowOriginRegex", localDotnetCorsOriginRegex)
         .WithEnvironment("Keycloak__BaseUrl", AuthUrl)
         .WithEnvironment("Keycloak__Realm", "players")
         .WithEnvironment("Auth__RequireDeckScopes", "true")
@@ -644,7 +681,7 @@ if (Enabled("collection"))
         .WithEnvironment("SERVER_NAME", ":80")
         .WithEnvironment("DEFAULT_URI", tlsEnabled ? "https://collection.altered.local.gd" : "http://collection.dev.localhost:8002")
         .WithEnvironment("DATABASE_URL", collectionDbUrl)
-        .WithEnvironment("CORS_ALLOW_ORIGIN", "^https?://([a-z0-9-]+\\.)*(localhost|127\\.0\\.0\\.1|dev\\.localhost|altered\\.local\\.gd)(:[0-9]+)?$")
+        .WithEnvironment("CORS_ALLOW_ORIGIN", localPhpCorsOriginRegex)
         .WithEnvironment("KEYCLOAK_BASE_URL", AuthUrl)
         .WithEnvironment("KEYCLOAK_REALM", "players")
         .WithEnvironment("KEYCLOAK_CLIENT_ID", "altered-collection")
