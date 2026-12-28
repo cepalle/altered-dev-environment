@@ -73,7 +73,8 @@ var repoUrls = new Dictionary<string, string>
 var AuthUrl = tlsEnabled ? "https://auth.altered.local.gd" : "http://auth.altered.local.gd:18080";
 var AuthHostHeader = tlsEnabled ? "auth.altered.local.gd" : "auth.altered.local.gd:18080";
 var websitePublicUrl = tlsEnabled ? "https://website.altered.local.gd" : "http://website.altered.local.gd:18181";
-const string CardsProdUrl = "https://cards.alteredcore.org";
+// Card data of the services that still read the old cards API's routes: CardApi answers them, the local one when it runs.
+var cardDataUrl = Enabled("cardapi") ? "http://altered-cardapi:8080" : "https://cardapi.altered.re";
 
 // Local CORS origin allowlists: HTTPS-only when Tls:Enabled=true; local HTTP fallback when Tls:Enabled=false.
 var localDotnetCorsOriginRegex = tlsEnabled
@@ -195,7 +196,7 @@ IResource? gameApiResource = null;
 // Injects the host-gateway override for auth.altered.local.gd (always, so containers reach
 // Keycloak at the exact browser URL in both TLS and HTTP modes) and, when Tls:Enabled is true,
 // mounts the combined system+local CA bundle so internal HTTPS calls trust Traefik while
-// external HTTPS calls (GitHub, prod S3, cards.alteredcore.org) keep working.
+// external HTTPS calls (GitHub, prod S3, cdn.alteredcore.org) keep working.
 IResourceBuilder<T> WithLocalTlsTrust<T>(
     IResourceBuilder<T> rb,
     bool addS3Host = false,
@@ -462,7 +463,7 @@ if (Enabled("decks"))
         .WithEnvironment("KEYCLOAK_CLIENT_ID", "toxicity-deckbuilder")
         .WithEnvironment("KEYCLOAK_CLIENT_SECRET", "dev-toxicity-deckbuilder-secret")
         .WithEnvironment("DEV_AUTH_ENABLED", "true")
-        .WithEnvironment("ALTERED_CORE_URL", CardsProdUrl)
+        .WithEnvironment("ALTERED_CORE_URL", cardDataUrl)
         .WithContainerRuntimeArgs("--add-host", "host.docker.internal:host-gateway")
         .WithEnvironment("ALTERED_DRAFT_URL", alteredDraftUrl)
         .WithEnvironment("MERCURE_PUBLISHER_JWT_KEY", "!ChangeThisMercureHubJWTSecretKey!")
@@ -685,7 +686,7 @@ if (Enabled("collection"))
         .WithEnvironment("KEYCLOAK_CLIENT_ID", "altered-collection")
         .WithEnvironment("KEYCLOAK_CLIENT_SECRET", "dev-altered-collection-secret")
         .WithEnvironment("DEV_AUTH_ENABLED", "true")
-        .WithEnvironment("ALTERED_CORE_URL", CardsProdUrl)
+        .WithEnvironment("ALTERED_CORE_URL", cardDataUrl)
         .WithEnvironment("MERCURE_PUBLISHER_JWT_KEY", "!ChangeThisMercureHubJWTSecretKey!")
         .WithEnvironment("MERCURE_SUBSCRIBER_JWT_KEY", "!ChangeThisMercureHubJWTSecretKey!")
         .WithEnvironment("MERCURE_PUBLISHER_JWT_ALG", "HS256")
@@ -733,7 +734,7 @@ if (Enabled("ownership"))
         .WithEnvironment("ExternalHosts__AuthBase", AuthUrl)
         .WithEnvironment("ExternalHosts__ReunionWebBase", websitePublicUrl)
         .WithEnvironment("ExternalHosts__ReunionCspSource", websitePublicUrl)
-        .WithEnvironment("ExternalHosts__CardsApiBase", CardsProdUrl)
+        .WithEnvironment("ExternalHosts__CardsApiBase", cardDataUrl)
         // Program.cs:98 calls `new Uri(externalHosts.BgaApiBase)` unconditionally — never pass empty string.
         .WithEnvironment("ExternalHosts__BgaApiBase", Enabled("bga") ? "http://altered-bga-api:8080" : "http://localhost:8007")
         .WithEnvironment("BgaApi__ApiKey", "dev-ownership-key")
@@ -1091,7 +1092,6 @@ if (Enabled("website"))
         .WithEnvironment("FORCE_HTTPS", tlsEnabled ? "true" : "false")
         .WithEnvironment("TRUSTED_PROXIES", "127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16")
         // Internal & public upstream service URLs (strict internal-alias vs browser-public split)
-        .WithEnvironment("CARDS_API_URL", CardsProdUrl)
         .WithEnvironment("CDN_URL", "https://cdn.alteredcore.org")
         .WithEnvironment("UNIQUES_API_URL", searchUrl)
         .WithEnvironment("UNIQUES_API_PUBLIC_URL", searchPublicUrl)

@@ -52,8 +52,8 @@ const DECKS_API_URL = stripTrailingSlashes(process.env.DECKS_API_URL || 'http://
 const COLLECTION_API_URL = stripTrailingSlashes(
   process.env.COLLECTION_API_URL || 'http://localhost:8002',
 );
-const CARDS_PROD_URL = stripTrailingSlashes(
-  process.env.ALTERED_CORE_URL || 'https://cards.alteredcore.org',
+const CARD_API_URL = stripTrailingSlashes(
+  process.env.ALTERED_CORE_URL || 'http://localhost:8008',
 );
 const WEBSITE_DB_PASSWORD = process.env.WEBSITE_DB_PASSWORD ?? 'root';
 const PG_PASSWORD = process.env.PG_PASSWORD ?? 'altereddev';
@@ -84,7 +84,7 @@ function printHelp() {
       'Optional environment variables:',
       '  DECKS_API_URL         Legacy PHP decks API base (default: http://localhost:8001)',
       '  COLLECTION_API_URL    Collection API base (default: http://localhost:8002)',
-      '  ALTERED_CORE_URL      Cards catalog API base (default: https://cards.alteredcore.org)',
+      '  ALTERED_CORE_URL      CardApi base (default: http://localhost:8008)',
       '  ALTERED_REPOS_DIR     Parent directory containing sibling repos',
       '  WEBSITE_DB_PASSWORD   MySQL 8.0 (or MariaDB) root password (default: root)',
       '  PG_PASSWORD           PostgreSQL postgres password (default: altereddev)',
@@ -2510,7 +2510,7 @@ async function seedOwnership({ ownershipPg, dryRun }) {
     }
   }
 
-  // 5. Backfill Cards metadata from https://cards.alteredcore.org/api/cards/batch
+  // 5. Backfill Cards metadata from CardApi's /api/cards/batch
   const missingRefs = queryPostgresRows(
     ownershipPg,
     'ownershipdb',
@@ -2525,7 +2525,7 @@ async function seedOwnership({ ownershipPg, dryRun }) {
       const chunk = missingRefs.slice(i, i + 100);
       let res;
       try {
-        res = await httpJson(`${CARDS_PROD_URL}/api/cards/batch`, {
+        res = await httpJson(`${CARD_API_URL}/api/cards/batch`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify({ references: chunk }),

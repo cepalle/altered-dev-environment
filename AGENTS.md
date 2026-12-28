@@ -86,7 +86,7 @@ When `Tls:Enabled=true` (default), Traefik terminates HTTPS on `:443` and redire
 ## 4. Local TLS & CA Handling (Critical for Agents)
 
 - `apphost.cs` generates `.data/tls/{ca.crt,ca.key,wildcard.crt,wildcard.key,ca-bundle.crt}` in pure C# (`ECDsa` P-256 + `CertificateRequest`). No `mkcert` or `openssl` is needed.
-- **Containers:** `WithLocalTlsTrust` bind-mounts the **combined** `ca-bundle.crt` (Debian/Alpine system roots + `ca.crt`) to `/etc/ssl/certs/ca-certificates.crt` and `ca.crt` to `/etc/ssl/certs/altered-local-ca.crt` (read-only), and sets `SSL_CERT_FILE`, `CURL_CA_BUNDLE`, and `NODE_EXTRA_CA_CERTS`. Never point `SSL_CERT_FILE` at `ca.crt` alone — that breaks outbound HTTPS (GitHub, Scaleway, `cards.alteredcore.org`).
+- **Containers:** `WithLocalTlsTrust` bind-mounts the **combined** `ca-bundle.crt` (Debian/Alpine system roots + `ca.crt`) to `/etc/ssl/certs/ca-certificates.crt` and `ca.crt` to `/etc/ssl/certs/altered-local-ca.crt` (read-only), and sets `SSL_CERT_FILE`, `CURL_CA_BUNDLE`, and `NODE_EXTRA_CA_CERTS`. Never point `SSL_CERT_FILE` at `ca.crt` alone — that breaks outbound HTTPS (GitHub, Scaleway, `cdn.alteredcore.org`).
 - **Host HTTPS requests with strict CA verification:**
   - Node.js: set `NODE_EXTRA_CA_CERTS=c:\Users\epall\IDEA\Altered\altered-dev-environment\.data\tls\ca.crt`.
   - Windows `curl.exe` (Schannel): pass `--cacert .data/tls/ca.crt --ssl-no-revoke` (the local CA has no CRL/OCSP endpoint).

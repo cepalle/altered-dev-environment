@@ -43,7 +43,6 @@ With `Tls:Enabled=true` (the default), every service is routed through **Traefik
 | `altered-mailpit` | https://mail.altered.local.gd | http://localhost:8025 | on (`Mailpit:Enabled`) | Mailpit SMTP catch-all (`altered-mailpit:1025`) & web inbox |
 | `altered-website` | https://website.altered.local.gd | http://localhost:18181 | on | Rust/Axum + Angular 22 + **MySQL 8.0**; Keycloak SSO via `main-site`; calls `altered-uniques-api` |
 | `altered-dbgate` | https://dbgate.altered.local.gd | http://localhost:18182 | on | Unified web DB client for all enabled Postgres + MySQL 8.0 databases |
-| cards | https://cards.alteredcore.org | — | **prod** | Legacy `ALTERED_CORE_URL` read by PHP APIs & ownership metadata backfill |
 
 `*.local.gd` is public DNS that resolves to `127.0.0.1`, so browsers reach every local subdomain with **no hosts-file edit**.
 
@@ -63,7 +62,7 @@ When `Tls:Enabled` is `true` (default in `appsettings.json`), `apphost.cs` gener
 
 - `ca.crt` / `ca.key` — `CN=Altered Local Dev CA` (10 years).
 - `wildcard.crt` / `wildcard.key` — leaf cert for `*.altered.local.gd`, `altered.local.gd`, `localhost`, `*.dev.localhost`, and `127.0.0.1` (825 days, auto-renewed if expiring within 30 days).
-- `ca-bundle.crt` — standard public CA bundle (extracted from a local base image, falling back to `alpine:latest`) **with `ca.crt` appended**, so containers trust both local `*.altered.local.gd` HTTPS and external hosts (GitHub, Scaleway, `cards.alteredcore.org`).
+- `ca-bundle.crt` — standard public CA bundle (extracted from a local base image, falling back to `alpine:latest`) **with `ca.crt` appended**, so containers trust both local `*.altered.local.gd` HTTPS and external hosts (GitHub, Scaleway, `cdn.alteredcore.org`).
 
 **Trust the CA on your machine (optional, one-time, manual):** the AppHost never modifies your OS trust store automatically. Run the helper yourself after the first start:
 
